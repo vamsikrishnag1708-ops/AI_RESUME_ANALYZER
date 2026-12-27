@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Resume Analyzer — ATS & Impact Scorer</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">✦</div>
+      <div>
+        <h1>AI Resume Analyzer</h1>
+        <p class="subtitle">ATS scoring, keyword matching &amp; impact feedback</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button id="aiSettingsBtn" class="btn btn-ghost" title="Configure optional Gemini API key">
+        <span>⚙ AI Mode:</span> <strong id="aiModeLabel">Built-in</strong>
+      </button>
+      <button id="themeToggle" class="btn btn-ghost" title="Toggle light/dark theme" aria-label="Toggle theme">
+        <span id="themeIcon">☾</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Input Section -->
+    <section class="panel input-panel">
+      <div class="input-grid">
+        <!-- Resume Column -->
+        <div class="input-card">
+          <div class="card-header">
+            <h2>1. Your Resume</h2>
+            <div class="header-actions">
+              <button id="loadSampleResume" class="btn btn-link">Load Sample</button>
+              <button id="clearResume" class="btn btn-link">Clear</button>
+            </div>
+          </div>
+
+          <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Upload resume file">
+            <input id="fileInput" type="file" accept=".txt,.md,.pdf" hidden />
+            <div class="drop-zone-content">
+              <span class="drop-icon">↑</span>
+              <p><strong>Drop resume here</strong> or <span class="underline">browse</span></p>
+              <small>Supports .txt, .md, and text-based .pdf</small>
+            </div>
+          </div>
+
+          <textarea id="resumeText" placeholder="Or paste your full resume text here..." rows="12"
+            spellcheck="false"></textarea>
+          <div class="meta-bar">
+            <span id="resumeWordCount">0 words</span>
+            <span id="fileNameLabel" class="muted"></span>
+          </div>
+
+          <div class="skills-field">
+            <label class="field-label" for="resumeSkills">Skills</label>
+            <input id="resumeSkills" type="text" placeholder="e.g., JavaScript, React, Node.js, Python, SQL, AWS..." />
+          </div>
+        </div>
+
+        <!-- Job Description Column -->
+        <div class="input-card">
+          <div class="card-header">
+            <h2>2. Target Job Description <span class="badge-optional">Optional</span></h2>
+            <div class="header-actions">
+              <button id="loadSampleJD" class="btn btn-link">Load Sample</button>
+              <button id="clearJD" class="btn btn-link">Clear</button>
+            </div>
+          </div>
+
+          <textarea id="jdText"
+            placeholder="Paste the job description to get ATS keyword match analysis and missing skill recommendations..."
+            rows="16" spellcheck="false"></textarea>
+          <div class="meta-bar">
+            <span id="jdWordCount">0 words</span>
+            <span class="muted">Improves keyword &amp; role matching</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="analyze-bar">
+        <button id="analyzeBtn" class="btn btn-primary btn-lg">
+          <span class="btn-spinner" id="analyzeSpinner" hidden></span>
+          <span id="analyzeBtnText">✦ Analyze Resume</span>
+        </button>
+        <p id="statusMessage" class="status-msg" role="status"></p>
+      </div>
+    </section>
+
+    <!-- Results Section -->
+    <section id="resultsSection" class="results-section" hidden>
+      <div class="results-header">
+        <div>
+          <h2>Analysis Report</h2>
+          <p id="analysisEngineBadge" class="subtitle"></p>
+        </div>
+        <div class="export-actions">
+          <button id="downloadReportBtn" class="btn btn-secondary">↓ Export Markdown</button>
+          <button id="printReportBtn" class="btn btn-secondary">⎙ Print / PDF</button>
+        </div>
+      </div>
+
+      <!-- Top Summary Grid -->
+      <div class="summary-grid">
+        <div class="card score-card">
+          <div class="gauge-wrap">
+            <svg viewBox="0 0 120 120" class="gauge">
+              <circle cx="60" cy="60" r="52" class="gauge-track"></circle>
+              <circle id="gaugeProgress" cx="60" cy="60" r="52" class="gauge-fill"></circle>
+            </svg>
+            <div class="gauge-center">
+              <span id="overallScore" class="score-value">0</span>
+              <span class="score-max">/100</span>
+            </div>
+          </div>
+          <div class="grade-wrap">
+            <span id="overallGrade" class="grade-badge">-</span>
+            <p id="overallVerdict" class="verdict-text"></p>
+          </div>
+        </div>
+
+        <div class="card breakdown-card">
+          <h3>Category Breakdown</h3>
+          <div id="categoryBars" class="bars-list"></div>
+        </div>
+
+        <div class="card stats-card">
+          <h3>Quick Stats</h3>
+          <div id="quickStats" class="stats-grid"></div>
+        </div>
+      </div>
+
+      <!-- Section Checklist & Keywords -->
+      <div class="two-col-grid">
+        <div class="card">
+          <h3>Section Checklist</h3>
+          <ul id="sectionChecklist" class="checklist"></ul>
+        </div>
+
+        <div class="card">
+          <div class="card-header-inline">
+            <h3>Keyword &amp; Skill Match</h3>
+            <span id="matchPercentBadge" class="pill pill-info">General</span>
+          </div>
+          <div id="keywordMatchContainer"></div>
+        </div>
+      </div>
+
+      <!-- Actionable Suggestions -->
+      <div class="card suggestions-card">
+        <div class="card-header-inline">
+          <h3>Actionable Suggestions</h3>
+          <div class="filter-tabs" role="tablist">
+            <button class="filter-tab active" data-filter="all">All</button>
+            <button class="filter-tab" data-filter="high">High</button>
+            <button class="filter-tab" data-filter="medium">Medium</button>
+            <button class="filter-tab" data-filter="low">Low</button>
+          </div>
+        </div>
+        <div id="suggestionsList" class="suggestions-list"></div>
+      </div>
+
+      <!-- Weak Verbs & Bullet Rewrites -->
+      <div class="two-col-grid">
+        <div class="card">
+          <h3>Weak Verbs &amp; Clichés</h3>
+          <div id="weakVerbsContainer"></div>
+        </div>
+        <div class="card">
+          <h3>Suggested Bullet Rewrites</h3>
+          <div id="rewritesContainer"></div>
+        </div>
+      </div>
+
+      <!-- Optional LLM Deep Insights -->
+      <div id="llmInsightsCard" class="card llm-card" hidden>
+        <h3>✦ Live AI Deep Review</h3>
+        <div id="llmInsightsContent" class="llm-content"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- AI Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-header">
+        <h3 id="modalTitle">AI Analysis Settings</h3>
+        <button id="closeModalBtn" class="btn btn-ghost" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">
+          The built-in NLP engine works 100% locally with no API key required.
+          Optionally add your Google Gemini API key to unlock live LLM-powered deep critique.
+        </p>
+        <label class="field-label" for="geminiKeyInput">Gemini API Key (stored locally in your browser)</label>
+        <input id="geminiKeyInput" type="password" placeholder="AIza..." autocomplete="off" />
+        <small class="muted">Never sent anywhere except directly to Google's Generative Language API.</small>
+      </div>
+      <div class="modal-footer">
+        <button id="removeKeyBtn" class="btn btn-ghost">Use Built-in Only</button>
+        <button id="saveKeyBtn" class="btn btn-primary">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <p>AI Resume Analyzer &middot; Runs locally in your browser &middot; Privacy-first</p>
+  </footer>
+
+  <script src="analyzer.js"></script>
+  <script src="app.js"></script>
+</body>
+
+</html>
